@@ -1,69 +1,161 @@
-import Image from "next/image";
-import styles from "./page.module.css";
+"use client";
+
+import { FormEvent, useEffect, useState } from "react";
+import type { Todo } from "@/lib/todos";
+
+async function api<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, {
+    ...init,
+    headers: { "Content-Type": "application/json" },
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error ?? `Request failed (${res.status})`);
+  }
+  return (res.status === 204 ? null : await res.json()) as T;
+}
 
 export default function Home() {
+  const [todos, setTodos] = useState<Todo[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [title, setTitle] = useState("");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editTitle, setEditTitle] = useState("");
+
+  useEffect(() => {
+    api<Todo[]>("/api/todos")
+      .then(setTodos)
+      .catch((e) => setError(e.message))
+      .finally(() => setLoading(false));
+  }, []);
+
+  async function run(fn: () => Promise<void>) {
+    setError("");
+    try {
+      await fn();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
+  const addTodo = (e: FormEvent) => {
+    e.preventDefault();
+    const text = title.trim();
+    if (!text) return;
+    setTitle("");
+    run(async () => {
+      try {
+        const todo = await api<Todo>("/api/todos", {
+          method: "POST",
+          body: JSON.stringify({ title: text }),
+        });
+        setTodos((t) => [...t, todo]);
+      } catch (err) {
+        setTitle((current) => current || text);
+        throw err;
+      }
+    });
+  };
+
+  const patchTodo = (id: string, patch: Partial<Todo>) =>
+    run(async () => {
+      const updated = await api<Todo>(`/api/todos/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify(patch),
+      });
+      setTodos((t) => t.map((x) => (x.id === id ? updated : x)));
+    });
+
+  const removeTodo = (id: string) =>
+    run(async () => {
+      await api(`/api/todos/${id}`, { method: "DELETE" });
+      setTodos((t) => t.filter((x) => x.id !== id));
+    });
+
+  const saveEdit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!editingId || !editTitle.trim()) return;
+    await patchTodo(editingId, { title: editTitle });
+    setEditingId(null);
+  };
+
+  const remaining = todos.filter((t) => !t.completed).length;
+
   return (
-    <div className={styles.page}>
-      <main className={styles.main}>
-        <Image
-          className={styles.logo}
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
+    <main className="container">
+      <h1>Todos</h1>
+
+      <form onSubmit={addTodo} className="row">
+        <input
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          placeholder="What needs to be done?"
+          aria-label="New todo"
         />
-        <div className={styles.intro}>
-          <h1>
-            To get started, edit the{" "}
-            <code className={styles.code}>page.tsx</code> file.
-          </h1>
-          <p>
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className={styles.ctas}>
-          <a
-            className={styles.primary}
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className={styles.logo}
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className={styles.secondary}
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+        <button type="submit" disabled={!title.trim()}>
+          Add
+        </button>
+      </form>
+
+      {error && <p className="error">{error}</p>}
+
+      {loading ? (
+        <p className="muted">Loading…</p>
+      ) : todos.length === 0 ? (
+        <p className="muted">No todos yet. Add one above.</p>
+      ) : (
+        <ul className="list">
+          {todos.map((todo) => (
+            <li key={todo.id} className="item">
+              {editingId === todo.id ? (
+                <form onSubmit={saveEdit} className="row grow">
+                  <input
+                    value={editTitle}
+                    onChange={(e) => setEditTitle(e.target.value)}
+                    onKeyDown={(e) => e.key === "Escape" && setEditingId(null)}
+                    aria-label="Edit todo"
+                    autoFocus
+                  />
+                  <button type="submit">Save</button>
+                  <button type="button" className="ghost" onClick={() => setEditingId(null)}>
+                    Cancel
+                  </button>
+                </form>
+              ) : (
+                <>
+                  <label className="grow check">
+                    <input
+                      type="checkbox"
+                      checked={todo.completed}
+                      onChange={() => patchTodo(todo.id, { completed: !todo.completed })}
+                    />
+                    <span className={todo.completed ? "done" : ""}>{todo.title}</span>
+                  </label>
+                  <button
+                    className="ghost"
+                    onClick={() => {
+                      setEditingId(todo.id);
+                      setEditTitle(todo.title);
+                    }}
+                  >
+                    Edit
+                  </button>
+                  <button className="danger" onClick={() => removeTodo(todo.id)}>
+                    Delete
+                  </button>
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {todos.length > 0 && (
+        <p className="muted">
+          {remaining} of {todos.length} remaining
+        </p>
+      )}
+    </main>
   );
 }
