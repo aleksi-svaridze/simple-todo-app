@@ -57,7 +57,7 @@ body {
   min-height: 100vh;
   background: var(--bg);
   color: var(--text);
-  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  font-family: var(--font-nunito), system-ui, sans-serif;
   transition: background-color 0.2s, color 0.2s;
 }
 
@@ -75,7 +75,7 @@ body {
 }
 
 .header { display: flex; align-items: center; justify-content: space-between; }
-h1 { font-size: 28px; }
+h1 { font-size: 30px; font-weight: 800; }
 
 .row { display: flex; gap: 8px; align-items: center; }
 .grow { flex: 1; min-width: 0; }
