@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import type { Todo } from "@/lib/todos";
+import ThemeToggle from "@/components/ThemeToggle";
 
 async function api<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {
@@ -84,9 +85,12 @@ export default function Home() {
 
   return (
     <main className="container">
-      <h1>Todos</h1>
+      <header className="header">
+        <h1>Todos</h1>
+        <ThemeToggle />
+      </header>
 
-      <form onSubmit={addTodo} className="row">
+      <form onSubmit={addTodo} className="row add-form">
         <input
           value={title}
           onChange={(e) => setTitle(e.target.value)}
